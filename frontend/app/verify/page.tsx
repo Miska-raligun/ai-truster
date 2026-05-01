@@ -12,7 +12,7 @@ export default function VerifyPage() {
   const [result, setResult] = useState<VerifyResponse | null>(null);
 
   async function handleVerify() {
-    if (!file || !sidecar) return;
+    if (!file) return;
     setError(null);
     setResult(null);
     setBusy(true);
@@ -29,19 +29,21 @@ export default function VerifyPage() {
   return (
     <main>
       <section className="card">
-        <h1>Verify a sidecar</h1>
+        <h1>Verify a file</h1>
         <p className="muted">
-          Upload the original file and its <code>.truster.json</code> sidecar. We&apos;ll
-          recompute the SHA-256 and verify the post-quantum signature.
+          Upload the file you want to check. If it was signed with a trailer
+          (PDF / JPEG / PNG / MP4 / TXT…), that&apos;s all we need. For
+          ZIP-based formats (DOCX, XLSX, ZIP) you&apos;ll also need the
+          sidecar that was issued at signing time.
         </p>
 
         <div className="row" style={{ marginTop: 16, alignItems: "stretch", gap: 12 }}>
           <div style={{ flex: 1, minWidth: 280 }}>
-            <Dropzone label="Original file" file={file} onFile={setFile} />
+            <Dropzone label="Signed file" file={file} onFile={setFile} />
           </div>
           <div style={{ flex: 1, minWidth: 280 }}>
             <Dropzone
-              label="Sidecar (.truster.json)"
+              label="Sidecar (optional)"
               accept="application/json,.json"
               file={sidecar}
               onFile={setSidecar}
@@ -50,7 +52,7 @@ export default function VerifyPage() {
         </div>
 
         <div className="hr" />
-        <button className="btn" onClick={handleVerify} disabled={!file || !sidecar || busy}>
+        <button className="btn" onClick={handleVerify} disabled={!file || busy}>
           {busy ? "Verifying…" : "Verify"}
         </button>
         {error && (
@@ -74,12 +76,19 @@ function VerifyResult({ r }: { r: VerifyResponse }) {
         <span className={`badge ${r.valid ? "good" : "bad"}`}>
           {r.valid ? "Valid" : "Invalid"}
         </span>
-        <span className={`badge ${r.signature_valid ? "good" : "bad"}`}>
-          Signature {r.signature_valid ? "OK" : "BAD"}
-        </span>
-        <span className={`badge ${r.hash_match ? "good" : "bad"}`}>
-          Hash {r.hash_match ? "matches" : "MISMATCH"}
-        </span>
+        {r.signature_valid !== undefined && (
+          <span className={`badge ${r.signature_valid ? "good" : "bad"}`}>
+            Signature {r.signature_valid ? "OK" : "BAD"}
+          </span>
+        )}
+        {r.hash_match !== undefined && (
+          <span className={`badge ${r.hash_match ? "good" : "bad"}`}>
+            Hash {r.hash_match ? "matches" : "MISMATCH"}
+          </span>
+        )}
+        {r.source && r.source !== "none" && (
+          <span className="badge muted">via {r.source}</span>
+        )}
         {r.key && (
           <span className={`badge ${r.key.is_post_quantum ? "good" : "warn"}`}>
             {r.key.alg}

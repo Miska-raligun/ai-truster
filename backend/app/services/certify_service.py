@@ -14,6 +14,7 @@ from ..declarations import otp as otp_module
 from ..detectors import router as detector_router
 from ..manifest import builder as manifest_builder
 from ..manifest.embed import sidecar as sidecar_mod
+from ..manifest.embed import trailer as trailer_mod
 from ..models import DeclarationRecord, DetectionRecord, FileRecord, ManifestRecord
 
 
@@ -142,10 +143,23 @@ async def certify(
     await session.commit()
 
     sidecar_bytes = sidecar_mod.build_sidecar(manifest=manifest, signature=signature)
+
+    # Embed the trailer into the original file when the format permits it.
+    # ZIP-family files (docx/xlsx/zip) keep the End Of Central Directory at
+    # the very end so appending breaks them — for those, the embedded copy
+    # is simply the original and the user must distribute the sidecar.
+    embed_supported = not trailer_mod.is_zip_family(file_bytes)
+    if embed_supported:
+        embedded_bytes = trailer_mod.embed(file_bytes, payload, signature)
+    else:
+        embedded_bytes = file_bytes
+
     return {
         "manifest": manifest,
         "signature_b64": signature_b64,
         "sidecar_bytes": sidecar_bytes,
+        "embedded_bytes": embedded_bytes,
+        "embed_supported": embed_supported,
         "key": {
             "key_id": key_record.key_id,
             "alg": key_record.alg,
@@ -155,31 +169,37 @@ async def certify(
     }
 
 
-async def verify_with_sidecar(
-    *, session: AsyncSession, file_bytes: bytes, sidecar_bytes: bytes
+async def _verify_payload(
+    *,
+    session: AsyncSession,
+    original_bytes: bytes,
+    manifest: dict[str, Any],
+    signature: bytes,
+    payload_canonical: bytes | None = None,
+    source: str,
 ) -> dict[str, Any]:
-    manifest, signature = sidecar_mod.parse_sidecar(sidecar_bytes)
-    actual_sha = hashlib.sha256(file_bytes).hexdigest()
+    actual_sha = hashlib.sha256(original_bytes).hexdigest()
     subject = manifest.get("subject") or {}
     sha_match = actual_sha == subject.get("sha256")
 
     key_id = manifest.get("key_id")
     if not key_id:
-        return {"valid": False, "reason": "manifest is missing key_id"}
+        return {"valid": False, "reason": "manifest is missing key_id", "source": source}
 
     key_record = await keystore.get_key(session, key_id)
     if key_record is None:
-        return {"valid": False, "reason": f"unknown signing key: {key_id}"}
+        return {"valid": False, "reason": f"unknown signing key: {key_id}", "source": source}
 
     public_key = keystore.load_public_key(key_record)
-    payload = canonical.canonicalize(manifest)
-    sig_ok = pqc.verify(public_key, payload, signature)
+    canon = payload_canonical if payload_canonical is not None else canonical.canonicalize(manifest)
+    sig_ok = pqc.verify(public_key, canon, signature)
 
     return {
         "valid": bool(sig_ok and sha_match),
         "signature_valid": sig_ok,
         "hash_match": sha_match,
         "actual_sha256": actual_sha,
+        "source": source,  # "embedded" or "sidecar"
         "manifest": manifest,
         "key": {
             "key_id": key_record.key_id,
@@ -187,3 +207,50 @@ async def verify_with_sidecar(
             "is_post_quantum": pqc.is_post_quantum() and key_record.alg.startswith("ML-DSA"),
         },
     }
+
+
+async def verify_file(
+    *, session: AsyncSession, file_bytes: bytes, sidecar_bytes: bytes | None = None
+) -> dict[str, Any]:
+    """Verify a file. Prefers an embedded trailer; falls back to the sidecar."""
+
+    payload = trailer_mod.extract(file_bytes)
+    if payload is not None:
+        try:
+            manifest = json.loads(payload.manifest_canonical.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return {"valid": False, "reason": "embedded manifest is not valid JSON", "source": "embedded"}
+        return await _verify_payload(
+            session=session,
+            original_bytes=payload.original,
+            manifest=manifest,
+            signature=payload.signature,
+            payload_canonical=payload.manifest_canonical,
+            source="embedded",
+        )
+
+    if sidecar_bytes is None:
+        return {
+            "valid": False,
+            "reason": "file has no embedded signature; please also upload the sidecar",
+            "source": "none",
+        }
+
+    try:
+        manifest, signature = sidecar_mod.parse_sidecar(sidecar_bytes)
+    except ValueError as e:
+        return {"valid": False, "reason": str(e), "source": "sidecar"}
+    return await _verify_payload(
+        session=session,
+        original_bytes=file_bytes,
+        manifest=manifest,
+        signature=signature,
+        source="sidecar",
+    )
+
+
+# Back-compat alias for tests / callers that already imported the old name.
+async def verify_with_sidecar(
+    *, session: AsyncSession, file_bytes: bytes, sidecar_bytes: bytes
+) -> dict[str, Any]:
+    return await verify_file(session=session, file_bytes=file_bytes, sidecar_bytes=sidecar_bytes)

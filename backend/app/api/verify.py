@@ -13,17 +13,16 @@ router = APIRouter(prefix="/api", tags=["verify"])
 @router.post("/verify")
 async def verify_endpoint(
     file: UploadFile = File(...),
-    sidecar: UploadFile = File(...),
+    sidecar: UploadFile | None = File(None),
     session: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
     contents = await file.read()
-    sidecar_bytes = await sidecar.read()
-    if not contents or not sidecar_bytes:
-        raise HTTPException(400, "Both `file` and `sidecar` are required")
-    try:
-        result = await certify_service.verify_with_sidecar(
-            session=session, file_bytes=contents, sidecar_bytes=sidecar_bytes
-        )
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+    if not contents:
+        raise HTTPException(400, "`file` is required")
+    sidecar_bytes = await sidecar.read() if sidecar is not None else None
+    if sidecar is not None and not sidecar_bytes:
+        sidecar_bytes = None
+    result = await certify_service.verify_file(
+        session=session, file_bytes=contents, sidecar_bytes=sidecar_bytes
+    )
     return JSONResponse(result)

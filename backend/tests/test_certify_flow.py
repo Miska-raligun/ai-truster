@@ -67,7 +67,8 @@ async def test_self_declared_full_flow(session, monkeypatch):
     monkeypatch.setattr(mailer, "send_otp_email", fake_send)
 
     email = "alice@example.com"
-    token = await otp_module.request_otp(session, email)
+    token, dev_code = await otp_module.request_otp(session, email)
+    assert dev_code == captured["code"]  # SMTP unset -> dev_code surfaced
     voucher = await otp_module.confirm_otp(session, token, captured["code"])
 
     text = b"My original writing, certified human-authored."
@@ -93,6 +94,42 @@ async def test_self_declared_full_flow(session, monkeypatch):
         session=session, file_bytes=text, sidecar_bytes=result["sidecar_bytes"]
     )
     assert verify["valid"] is True
+
+
+async def test_embedded_verify_without_sidecar(session):
+    text = b"%PDF-1.7\nA fake PDF body that ends with EOF marker.\n%%EOF"
+    result = await certify_service.certify(
+        session=session,
+        file_bytes=text,
+        filename="doc.pdf",
+        mime_type="application/pdf",
+        mode="auto_detect",
+        issuer="test.local",
+    )
+    assert result["embed_supported"] is True
+    embedded = result["embedded_bytes"]
+    assert embedded.startswith(text), "trailer should be appended after the original bytes"
+
+    verify = await certify_service.verify_file(session=session, file_bytes=embedded)
+    assert verify["valid"] is True
+    assert verify["source"] == "embedded"
+
+
+async def test_embedded_then_tampered_fails(session):
+    text = b"\xff\xd8\xff\xe0 fake jpeg \xff\xd9"
+    result = await certify_service.certify(
+        session=session,
+        file_bytes=text,
+        filename="img.jpg",
+        mime_type="image/jpeg",
+        mode="auto_detect",
+        issuer="test.local",
+    )
+    embedded = bytearray(result["embedded_bytes"])
+    embedded[0] ^= 0xAA  # flip a bit in the original data
+    verify = await certify_service.verify_file(session=session, file_bytes=bytes(embedded))
+    assert verify["valid"] is False
+    assert verify["hash_match"] is False
 
 
 async def test_tampered_file_fails_verification(session):

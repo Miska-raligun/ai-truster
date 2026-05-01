@@ -16,6 +16,7 @@ class OtpRequestIn(BaseModel):
 
 class OtpRequestOut(BaseModel):
     token: str
+    dev_code: str | None = None  # populated only when SMTP is unconfigured
 
 
 class OtpConfirmIn(BaseModel):
@@ -29,8 +30,8 @@ class OtpConfirmOut(BaseModel):
 
 @router.post("/request", response_model=OtpRequestOut)
 async def request_otp(payload: OtpRequestIn, session: AsyncSession = Depends(get_session)) -> OtpRequestOut:
-    token = await otp_module.request_otp(session, str(payload.email))
-    return OtpRequestOut(token=token)
+    token, dev_code = await otp_module.request_otp(session, str(payload.email))
+    return OtpRequestOut(token=token, dev_code=dev_code)
 
 
 @router.post("/confirm", response_model=OtpConfirmOut)

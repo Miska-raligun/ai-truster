@@ -45,11 +45,24 @@ async def certify_endpoint(
     except certify_service.CertifyError as e:
         raise HTTPException(400, str(e)) from e
 
+    base_name = file.filename or "untitled"
+    embedded_filename = _signed_filename(base_name) if result["embed_supported"] else base_name
     return JSONResponse(
         {
             "manifest": result["manifest"],
             "signature_b64": result["signature_b64"],
             "sidecar_b64": base64.b64encode(result["sidecar_bytes"]).decode("ascii"),
+            "embedded_b64": base64.b64encode(result["embedded_bytes"]).decode("ascii"),
+            "embed_supported": result["embed_supported"],
+            "embedded_filename": embedded_filename,
             "key": result["key"],
         }
     )
+
+
+def _signed_filename(name: str) -> str:
+    """Insert ``.signed`` before the extension so users can tell embedded files apart."""
+    if "." in name:
+        stem, _, ext = name.rpartition(".")
+        return f"{stem}.signed.{ext}"
+    return f"{name}.signed"

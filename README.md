@@ -4,8 +4,14 @@ Sign any file with a **post-quantum signature** (ML-DSA-65 / FIPS-204).
 Optionally run AI-generation detection or attach a verified self-declaration.
 Anyone can later verify that the file hasn't changed since signing.
 
-The original file is **never modified**. The certificate ships as a small
-`<filename>.truster.json` sidecar.
+The signature is embedded as a tiny **trailer** at the end of the file —
+`PDF` / `JPEG` / `PNG` / `MP4` / `MP3` / `TXT` etc. open and look identical
+because their parsers stop at their own end-of-file marker. Verification
+needs a single file upload; no companion sidecar is required.
+
+For ZIP-based formats (`DOCX`, `XLSX`, `ZIP`) the trailer would corrupt the
+End Of Central Directory, so the signer keeps the original file intact and
+emits a `.truster.json` **sidecar** instead. Verification accepts either path.
 
 ---
 

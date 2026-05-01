@@ -30,7 +30,14 @@ def email_hash(email: str) -> str:
     return _hash(email.strip().lower())
 
 
-async def request_otp(session: AsyncSession, email: str) -> str:
+async def request_otp(session: AsyncSession, email: str) -> tuple[str, str | None]:
+    """Issue an OTP. Returns ``(token, dev_code)``.
+
+    ``dev_code`` is None in production. If the server has no SMTP configured
+    (i.e. local dev), we surface the code in the response so testers don't
+    need to scrape stdout.
+    """
+
     settings = get_settings()
     code = f"{secrets.randbelow(1_000_000):06d}"
     token = secrets.token_urlsafe(24)
@@ -43,7 +50,8 @@ async def request_otp(session: AsyncSession, email: str) -> str:
     session.add(challenge)
     await session.commit()
     mailer.send_otp_email(email, code)
-    return token
+    dev_code = code if not settings.smtp_host else None
+    return token, dev_code
 
 
 async def confirm_otp(session: AsyncSession, token: str, code: str) -> str:

@@ -21,27 +21,36 @@ export interface CertifyResponse {
   };
   signature_b64: string;
   sidecar_b64: string;
+  embedded_b64: string;
+  embed_supported: boolean;
+  embedded_filename: string;
   key: { key_id: string; alg: string; public_key_b64: string; is_post_quantum: boolean };
 }
 
 export interface VerifyResponse {
   valid: boolean;
-  signature_valid: boolean;
-  hash_match: boolean;
+  signature_valid?: boolean;
+  hash_match?: boolean;
   reason?: string;
+  source?: "embedded" | "sidecar" | "none";
   actual_sha256?: string;
   manifest?: CertifyResponse["manifest"];
   key?: { key_id: string; alg: string; is_post_quantum: boolean };
 }
 
-export async function requestOtp(email: string): Promise<string> {
+export interface OtpRequestResult {
+  token: string;
+  dev_code?: string | null;
+}
+
+export async function requestOtp(email: string): Promise<OtpRequestResult> {
   const r = await fetch("/api/otp/request", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
   });
   if (!r.ok) throw new Error(`OTP request failed: ${r.status}`);
-  return (await r.json()).token as string;
+  return (await r.json()) as OtpRequestResult;
 }
 
 export async function confirmOtp(token: string, code: string): Promise<string> {
@@ -66,10 +75,10 @@ export async function certify(form: FormData): Promise<CertifyResponse> {
   return r.json();
 }
 
-export async function verify(file: File, sidecar: File): Promise<VerifyResponse> {
+export async function verify(file: File, sidecar?: File | null): Promise<VerifyResponse> {
   const fd = new FormData();
   fd.append("file", file);
-  fd.append("sidecar", sidecar);
+  if (sidecar) fd.append("sidecar", sidecar);
   const r = await fetch("/api/verify", { method: "POST", body: fd });
   if (!r.ok) {
     const detail = await r.text();

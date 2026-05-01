@@ -13,7 +13,7 @@ import {
 type Mode = "auto_detect" | "self_declared" | "mixed";
 type OtpState =
   | { stage: "idle" }
-  | { stage: "sent"; token: string; email: string }
+  | { stage: "sent"; token: string; email: string; devCode?: string | null }
   | { stage: "verified"; voucher: string; email: string };
 
 const claimOptions: Array<{ value: string; label: string }> = [
@@ -41,8 +41,9 @@ export default function CertifyPage() {
     setError(null);
     setBusy(true);
     try {
-      const token = await requestOtp(email);
-      setOtp({ stage: "sent", token, email });
+      const r = await requestOtp(email);
+      setOtp({ stage: "sent", token: r.token, email, devCode: r.dev_code });
+      if (r.dev_code) setOtpCode(r.dev_code);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -154,34 +155,42 @@ export default function CertifyPage() {
             )}
 
             {otp.stage === "sent" && (
-              <div className="row">
-                <div className="field" style={{ flex: 1, minWidth: 200 }}>
-                  <label>Code sent to {otp.email}</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                  />
+              <>
+                {otp.devCode && (
+                  <div className="callout warn">
+                    <strong>Dev mode:</strong> SMTP is not configured, so we&apos;re
+                    showing the code here for testing. Code: <code>{otp.devCode}</code>
+                  </div>
+                )}
+                <div className="row">
+                  <div className="field" style={{ flex: 1, minWidth: 200 }}>
+                    <label>Code sent to {otp.email}</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                      placeholder="123456"
+                    />
+                  </div>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={handleConfirmOtp}
+                    disabled={otpCode.length < 4 || busy}
+                  >
+                    Verify
+                  </button>
+                  <button
+                    className="btn secondary"
+                    type="button"
+                    onClick={() => setOtp({ stage: "idle" })}
+                  >
+                    Use a different email
+                  </button>
                 </div>
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={handleConfirmOtp}
-                  disabled={otpCode.length < 4 || busy}
-                >
-                  Verify
-                </button>
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => setOtp({ stage: "idle" })}
-                >
-                  Use a different email
-                </button>
-              </div>
+              </>
             )}
 
             {otp.stage === "verified" && (
@@ -312,17 +321,53 @@ function CertifyResult({ result, originalName }: { result: CertifyResponse; orig
       )}
 
       <div className="hr" />
-      <div className="row">
-        <button
-          className="btn"
-          onClick={() => downloadBase64(sidecarName, result.sidecar_b64, "application/json")}
-        >
-          Download {sidecarName}
-        </button>
-        <span className="muted" style={{ fontSize: 13 }}>
-          Distribute the original file alongside the sidecar.
-        </span>
-      </div>
+      {result.embed_supported ? (
+        <>
+          <h3 style={{ fontSize: 16, margin: "0 0 8px" }}>Download signed file</h3>
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+            The signature is embedded as a trailer at the end of the file. The
+            original bytes are preserved up front, so PDF / JPEG / PNG / MP4
+            etc. open and look identical. Just share this file — verification
+            doesn&apos;t need a separate sidecar.
+          </p>
+          <div className="row">
+            <button
+              className="btn"
+              onClick={() =>
+                downloadBase64(
+                  result.embedded_filename,
+                  result.embedded_b64,
+                  m.subject.mime_type || "application/octet-stream"
+                )
+              }
+            >
+              Download {result.embedded_filename}
+            </button>
+            <button
+              className="btn secondary"
+              onClick={() => downloadBase64(sidecarName, result.sidecar_b64, "application/json")}
+            >
+              Sidecar (optional)
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="callout warn">
+            This is a ZIP-based file format (DOCX/XLSX/ZIP). Appending a
+            trailer would corrupt it, so we kept the original file intact.
+            Distribute the sidecar alongside it instead.
+          </div>
+          <div className="row">
+            <button
+              className="btn"
+              onClick={() => downloadBase64(sidecarName, result.sidecar_b64, "application/json")}
+            >
+              Download {sidecarName}
+            </button>
+          </div>
+        </>
+      )}
 
       <details style={{ marginTop: 18 }}>
         <summary className="muted" style={{ cursor: "pointer" }}>
