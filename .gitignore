@@ -10,11 +10,13 @@ venv/
 
 # Node
 node_modules/
-**/.next/cache/
-**/.next/trace
-out/
-dist/
+**/.next/
 *.log
+
+# Static export from Next.js (frontend/out) IS committed.
+# Other build dirs are not.
+/dist/
+/backend/out/
 
 # Env
 .env

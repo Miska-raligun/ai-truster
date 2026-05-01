@@ -1,14 +1,10 @@
 /** @type {import('next').NextConfig} */
-const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
-
 module.exports = {
   reactStrictMode: true,
-  async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${backend}/api/:path*`,
-      },
-    ];
-  },
+  // Static export — produces ./out, served by the FastAPI backend at runtime.
+  output: "export",
+  // Generates /certify/index.html instead of /certify.html so a single
+  // StaticFiles mount with html=True can resolve both `/certify` and `/certify/`.
+  trailingSlash: true,
+  images: { unoptimized: true },
 };

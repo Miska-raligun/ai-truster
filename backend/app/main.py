@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .api import certify as certify_api
 from .api import manifest as manifest_api
@@ -14,6 +16,17 @@ from .crypto import pqc
 from .db import SessionLocal, init_db
 from .crypto import keystore
 from .settings import get_settings
+
+
+def _static_dir() -> Path | None:
+    """Locate the prebuilt frontend (``frontend/out``) relative to repo root."""
+
+    here = Path(__file__).resolve()
+    for ancestor in (here.parent, *here.parents):
+        candidate = ancestor / "frontend" / "out"
+        if candidate.is_dir() and (candidate / "index.html").exists():
+            return candidate
+    return None
 
 
 @asynccontextmanager
@@ -49,6 +62,14 @@ def create_app() -> FastAPI:
     app.include_router(otp_api.router)
     app.include_router(pubkey_api.router)
     app.include_router(manifest_api.router)
+
+    static = _static_dir()
+    if static is not None:
+        # Mount last so /api/* routes take precedence. html=True makes the
+        # mount serve <dir>/index.html for directory paths, matching the
+        # `trailingSlash: true` export from Next.js.
+        app.mount("/", StaticFiles(directory=str(static), html=True), name="frontend")
+
     return app
 
 

@@ -44,19 +44,19 @@ ai-truster/
 
 ## One-shot deploy
 
+The frontend is prebuilt as a **static export** under `frontend/out/` and
+committed to the repo. FastAPI serves both the API and the static UI on a
+single port — no separate Node process, no CORS, no rewrites.
+
 ```bash
-./scripts/deploy.sh           # install deps, start backend (:8000) and frontend (:3000)
+./scripts/deploy.sh           # install python deps, start :8000
 ./scripts/deploy.sh status
-./scripts/deploy.sh logs backend
+./scripts/deploy.sh logs
 ./scripts/deploy.sh stop
 ```
 
-The script reuses the prebuilt `frontend/.next/` that's committed in the repo,
-so no `next build` is needed at deploy time. Pass `REBUILD=1` to force a
-rebuild. PID files and logs live under `./.run/`.
-
-Override ports / hosts via env: `BACKEND_PORT`, `FRONTEND_PORT`, `BACKEND_HOST`,
-`FRONTEND_HOST`, `BACKEND_URL`.
+Override port / host via env: `PORT`, `HOST`. Pass `REBUILD=1` to rerun
+`next build` (requires npm). PID and logs live under `./.run/`.
 
 ---
 
@@ -72,15 +72,18 @@ cp .env.example .env
 .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
-### 2. Frontend
+### 2. Frontend (only if you're modifying it)
 
 ```bash
 cd frontend
 npm install
-BACKEND_URL=http://127.0.0.1:8000 npm run dev
+npm run dev          # runs on :3000 against backend on :8000
+# or, to rebuild the committed static export:
+./node_modules/.bin/next build
 ```
 
-Open http://localhost:3000.
+In production the `out/` directory is served by FastAPI directly, so you don't
+need a Node process at all.
 
 ### 3. Tests
 
