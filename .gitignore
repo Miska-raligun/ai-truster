@@ -10,7 +10,8 @@ venv/
 
 # Node
 node_modules/
-.next/
+.next/cache/
+.next/trace
 out/
 dist/
 *.log
@@ -27,6 +28,9 @@ backend/storage/uploads/*
 !backend/storage/uploads/.gitkeep
 backend/ai_truster.db
 backend/*.db
+
+# Deploy script runtime state (PIDs + logs)
+.run/
 
 # OS
 .DS_Store

@@ -42,7 +42,25 @@ ai-truster/
 
 ---
 
-## Quick start (dev)
+## One-shot deploy
+
+```bash
+./scripts/deploy.sh           # install deps, start backend (:8000) and frontend (:3000)
+./scripts/deploy.sh status
+./scripts/deploy.sh logs backend
+./scripts/deploy.sh stop
+```
+
+The script reuses the prebuilt `frontend/.next/` that's committed in the repo,
+so no `next build` is needed at deploy time. Pass `REBUILD=1` to force a
+rebuild. PID files and logs live under `./.run/`.
+
+Override ports / hosts via env: `BACKEND_PORT`, `FRONTEND_PORT`, `BACKEND_HOST`,
+`FRONTEND_HOST`, `BACKEND_URL`.
+
+---
+
+## Quick start (manual)
 
 ### 1. Backend
 
