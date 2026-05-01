@@ -354,9 +354,26 @@ function CertifyResult({ result, originalName }: { result: CertifyResponse; orig
       ) : (
         <>
           <div className="callout warn">
-            This is a ZIP-based file format (DOCX/XLSX/ZIP). Appending a
-            trailer would corrupt it, so we kept the original file intact.
-            Distribute the sidecar alongside it instead.
+            {result.embed_skip_reason === "zip_archive" ? (
+              <>
+                This is a ZIP-based file (DOCX / XLSX / ZIP). Appending a
+                signature would corrupt the archive&apos;s end-of-central-directory
+                record, so we kept the file intact. Distribute the sidecar
+                alongside it instead.
+              </>
+            ) : result.embed_skip_reason === "text_format" ? (
+              <>
+                This is a text file (TXT / Markdown / source code / JSON / …).
+                Appending a signature would show up as garbage at the end of
+                the document, so we kept the file byte-for-byte identical and
+                emitted a sidecar. Verification needs both files.
+              </>
+            ) : (
+              <>
+                This format doesn&apos;t support invisible signature embedding.
+                We kept the file intact and emitted a sidecar instead.
+              </>
+            )}
           </div>
           <div className="row">
             <button

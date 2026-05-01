@@ -107,12 +107,29 @@ async def test_embedded_verify_without_sidecar(session):
         issuer="test.local",
     )
     assert result["embed_supported"] is True
+    assert result["embed_skip_reason"] is None
     embedded = result["embedded_bytes"]
     assert embedded.startswith(text), "trailer should be appended after the original bytes"
 
     verify = await certify_service.verify_file(session=session, file_bytes=embedded)
     assert verify["valid"] is True
     assert verify["source"] == "embedded"
+
+
+async def test_text_file_skips_trailer(session):
+    text = b"This is a plain text document. Trailer would show as garbage."
+    result = await certify_service.certify(
+        session=session,
+        file_bytes=text,
+        filename="note.txt",
+        mime_type="text/plain",
+        mode="auto_detect",
+        issuer="test.local",
+    )
+    assert result["embed_supported"] is False
+    assert result["embed_skip_reason"] == "text_format"
+    # Embedded copy must equal the original — no extra bytes appended.
+    assert result["embedded_bytes"] == text
 
 
 async def test_embedded_then_tampered_fails(session):

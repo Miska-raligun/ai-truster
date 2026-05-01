@@ -54,6 +54,7 @@ async def certify_endpoint(
             "sidecar_b64": base64.b64encode(result["sidecar_bytes"]).decode("ascii"),
             "embedded_b64": base64.b64encode(result["embedded_bytes"]).decode("ascii"),
             "embed_supported": result["embed_supported"],
+            "embed_skip_reason": result.get("embed_skip_reason"),
             "embedded_filename": embedded_filename,
             "key": result["key"],
         }

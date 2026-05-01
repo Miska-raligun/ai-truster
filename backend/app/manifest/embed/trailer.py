@@ -61,6 +61,54 @@ def is_zip_family(file_bytes: bytes) -> bool:
     return file_bytes.startswith(_ZIP_MAGIC)
 
 
+# MIME types whose canonical viewer is a text editor — trailer bytes would
+# be visible as garbage. Includes structured text (json/xml/yaml) and
+# image/svg+xml because users routinely view its source.
+_TEXT_MIMES = {
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/x-yaml",
+    "application/yaml",
+    "application/x-toml",
+    "image/svg+xml",
+}
+
+# Filename extensions for text formats — used when MIME is unreliable.
+_TEXT_EXTENSIONS = {
+    "txt", "md", "markdown", "rst", "csv", "tsv", "log", "json", "jsonl",
+    "yaml", "yml", "toml", "ini", "cfg", "conf", "properties",
+    "xml", "html", "htm", "svg",
+    "py", "js", "ts", "tsx", "jsx", "mjs", "cjs", "css", "scss", "less",
+    "rs", "go", "c", "h", "cpp", "cc", "hpp", "java", "kt", "scala", "swift",
+    "rb", "php", "pl", "lua", "sh", "bash", "zsh", "fish", "ps1",
+    "sql", "graphql", "gql", "dockerfile", "tf", "hcl",
+}
+
+
+def is_text_format(*, mime_type: str | None, filename: str | None) -> bool:
+    mt = (mime_type or "").lower()
+    if mt.startswith("text/"):
+        return True
+    if mt in _TEXT_MIMES:
+        return True
+    if filename:
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext in _TEXT_EXTENSIONS:
+            return True
+    return False
+
+
+def reason_to_skip_trailer(*, file_bytes: bytes, mime_type: str | None, filename: str | None) -> str | None:
+    """Returns a short reason string if trailer-embedding is unsafe, else None."""
+    if is_zip_family(file_bytes):
+        return "zip_archive"
+    if is_text_format(mime_type=mime_type, filename=filename):
+        return "text_format"
+    return None
+
+
 def embed(original: bytes, manifest_canonical: bytes, signature: bytes) -> bytes:
     """Return ``original`` with the trailer appended."""
 

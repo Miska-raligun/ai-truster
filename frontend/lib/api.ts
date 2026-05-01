@@ -23,6 +23,7 @@ export interface CertifyResponse {
   sidecar_b64: string;
   embedded_b64: string;
   embed_supported: boolean;
+  embed_skip_reason?: "zip_archive" | "text_format" | null;
   embedded_filename: string;
   key: { key_id: string; alg: string; public_key_b64: string; is_post_quantum: boolean };
 }

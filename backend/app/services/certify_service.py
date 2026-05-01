@@ -144,15 +144,19 @@ async def certify(
 
     sidecar_bytes = sidecar_mod.build_sidecar(manifest=manifest, signature=signature)
 
-    # Embed the trailer into the original file when the format permits it.
-    # ZIP-family files (docx/xlsx/zip) keep the End Of Central Directory at
-    # the very end so appending breaks them — for those, the embedded copy
-    # is simply the original and the user must distribute the sidecar.
-    embed_supported = not trailer_mod.is_zip_family(file_bytes)
-    if embed_supported:
+    # Decide whether to embed. Trailer is invisible for binary formats whose
+    # parsers stop at their own EOF marker (PDF/JPEG/PNG/MP4/MP3/...). For
+    # text formats and ZIP archives the trailer would be visible/break the
+    # file, so we skip embedding and ask the user to ship the sidecar.
+    skip_reason = trailer_mod.reason_to_skip_trailer(
+        file_bytes=file_bytes, mime_type=mime_type, filename=filename
+    )
+    if skip_reason is None:
         embedded_bytes = trailer_mod.embed(file_bytes, payload, signature)
+        embed_supported = True
     else:
         embedded_bytes = file_bytes
+        embed_supported = False
 
     return {
         "manifest": manifest,
@@ -160,6 +164,7 @@ async def certify(
         "sidecar_bytes": sidecar_bytes,
         "embedded_bytes": embedded_bytes,
         "embed_supported": embed_supported,
+        "embed_skip_reason": skip_reason,
         "key": {
             "key_id": key_record.key_id,
             "alg": key_record.alg,
